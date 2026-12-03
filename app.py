@@ -252,3 +252,67 @@ def document_chat(request:DocumentChatRequest):
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR
         )
+
+class FoundryIQRequest(BaseModel):
+    query:str = Field(
+        ...,
+        min_length=1,
+        max_length=500
+    )
+    conversation_id:str =Field(
+        default=None,
+        min_length=1,
+        max_length=100
+    )
+class FoundryIQResponse(BaseModel):
+    response:str
+    conversation_id:str
+
+from agent_with_foundry_IQ import AgentWithFoundryIQ
+agent_with_foundry_iq=AgentWithFoundryIQ()
+@app.post("/foundryIQ")
+def foundryIQ(request:FoundryIQRequest):
+    '''Chat with Foundry IQ Agent'''
+    request_id=uuid.uuid4()
+    try:
+        logger.info("Chat request recevied | request_id=%s | coversation_id=%s",request_id,request.conversation_id)
+        response,conversation_id=agent_with_foundry_iq.chat_with_agent(query=request.query,conversation_id=request.conversation_id)
+        logger.info("Chat request completed successfully | request_id=%s",request_id)
+        return FoundryIQResponse(
+            response=response,
+            conversation_id=conversation_id
+        )
+    except TimeoutError:
+        logger.exception(
+            "Chat request excepting timeout | request_id=%s",request_id
+        )
+        raise HTTPException(
+            status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+            detail={
+                "message":"chat request timeout error",
+                "request_id":request_id
+            }
+        )
+    except ValueError:
+        logger.exception(
+            "Invaild input or processing error | request_id=%s",request_id
+        )
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "message":"Invaild Input",
+                "request_id":request_id
+            }
+        )
+
+    except Exception:
+        logger.exception(
+            "Unexcepted error in processing | request_id=%s",request_id
+        )
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail={
+                "message":"Internal Server",
+                "request_id":request_id
+            }
+        )
